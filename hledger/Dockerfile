@@ -1,8 +1,8 @@
 # Upstream's linux-x64 binary is statically linked, so it runs on Alpine.
 FROM alpine:3.24.2 AS build
 
-ARG HLEDGER_VERSION=1.99.5
-ARG HLEDGER_SHA256=62f4ceb82239f63e88a88a785faa9a23c61d9d611def7c0fed19140a5f5cdbf6
+ARG HLEDGER_VERSION=2.0
+ARG HLEDGER_SHA256=59863ba8f20c9db697b152472a4f962322b62f368751a7ef9ba305ef77cffc70
 
 ENV LANG=C.UTF-8
 

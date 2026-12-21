@@ -9,7 +9,7 @@ ci and cd.
   DNSSEC and TLSA records
 - [**porkbun-ddns**](./porkbun-ddns): Updates one existing Porkbun A record to
   the host's public IPv4 address
-- [**hledger**](./hledger): hledger 1.99.5 (2.0 preview) for journal validation
+- [**hledger**](./hledger): hledger 2.0 for journal validation
   and reporting in CI
 - [**nvim**](./nvim): Neovim, `lua-language-server`, and `stylua` for
   linting, formatting, and testing Lua code and nvim plugins

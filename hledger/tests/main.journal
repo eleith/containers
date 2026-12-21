@@ -1,0 +1,5 @@
+include declarations.journal
+
+2026-01-01 opening
+    assets:cash       $10.00
+    equity:opening   $-10.00

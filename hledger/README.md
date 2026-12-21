@@ -1,6 +1,6 @@
 # 📒 hledger
 
-An Alpine-based, amd64-only image with **hledger 1.99.5** (2.0 preview 5).
+An Alpine-based, amd64-only image with **hledger 2.0**.
 Only the CLI is installed: no `hledger-ui` or `hledger-web`.
 
 Use it in CI to validate journals, enforce declared accounts/commodities, and
@@ -13,7 +13,7 @@ Mount your journal directory, including any files referenced by `include`:
 
 ```bash
 docker run --rm -v "${PWD}":/workdir -w /workdir \
-  ghcr.io/eleith/containers-hledger:1.99.5 \
+  ghcr.io/eleith/containers-hledger:2.0.0 \
   hledger -f main.journal check
 ```
 
@@ -28,7 +28,7 @@ Generate a CSV report on the host:
 
 ```bash
 docker run --rm -v "${PWD}":/workdir -w /workdir \
-  ghcr.io/eleith/containers-hledger:1.99.5 \
+  ghcr.io/eleith/containers-hledger:2.0.0 \
   hledger -f main.journal balance -O csv > balance.csv
 ```
 
@@ -40,18 +40,18 @@ root-owned output.
 ```yaml
 steps:
   check-journal:
-    image: ghcr.io/eleith/containers-hledger:1.99.5
+    image: ghcr.io/eleith/containers-hledger:2.0.0
     commands:
       - hledger -f main.journal check accounts commodities
       - hledger -f main.journal balance -O csv > balance.csv
 ```
 
-The private registry image is `git.eleith.com/eleith.private/hledger:1.99.5`.
+The private registry image is `git.eleith.com/eleith.private/hledger:2.0.0`.
 
 ## 🏷 Tags
 
-Release tags use `hledger/vX.Y.Z`, matching the packaged hledger version.
-For example, `hledger/v1.99.5` publishes `1`, `1.99`, and `1.99.5`.
+Release tags use `hledger/vX.Y.Z`. Add a zero patch for upstream `X.Y` releases:
+`hledger/v2.0.0` packages upstream `2.0` and publishes `2`, `2.0`, and `2.0.0`.
 See [Releases](../docs/releases.md) for `latest` and publishing.
 
 ## ⚙️ Build
@@ -61,16 +61,14 @@ docker build --platform linux/amd64 -t hledger ./hledger
 docker run --rm hledger hledger --version
 ```
 
-The build verifies the archive's SHA-256 checksum and checks `hledger --version`.
+The build verifies the archive's SHA-256 and `hledger --version`. On PRs, CI
+builds without publishing, then runs [`tests/smoke.sh`](tests/smoke.sh) against
+the packaged CLI to check an included journal and compare its balance CSV.
 
-| Build arg        | Default                                                            |
-| ---------------- | ------------------------------------------------------------------ |
-| `HLEDGER_VERSION` | `1.99.5`                                                           |
-| `HLEDGER_SHA256`  | `62f4ceb82239f63e88a88a785faa9a23c61d9d611def7c0fed19140a5f5cdbf6` |
-
-To upgrade to another preview or 2.0, update **both** defaults using that
-release's Linux x64 archive and checksum, then tag the matching release
-(e.g. `hledger/v2.0.0`). Local `--build-arg` overrides do not affect CI's tags.
+| Build arg         | Default                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `HLEDGER_VERSION` | `2.0`                                                              |
+| `HLEDGER_SHA256`  | `59863ba8f20c9db697b152472a4f962322b62f368751a7ef9ba305ef77cffc70` |
 
 **Base:** Alpine 3.24.2. **Architecture:** Linux amd64 only.
 The image includes CA certificates and Alpine's `/bin/sh`; no Git, Make, or

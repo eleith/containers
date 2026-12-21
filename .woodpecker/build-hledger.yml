@@ -3,6 +3,10 @@ workspace:
   path: app
 
 when:
+  - event: pull_request
+    branch: main
+    path:
+      include: ['.woodpecker/build-hledger.yml', 'hledger/**']
   - event: push
     branch: main
     path:
@@ -11,6 +15,25 @@ when:
     ref: 'refs/tags/hledger/v*.*.*'
 
 steps:
+  build-docker-pr:
+    image: woodpeckerci/plugin-docker-buildx:6.0.3
+    settings:
+      repo: hledger
+      dockerfile: hledger/Dockerfile
+      context: hledger
+      platforms: linux/amd64
+      dry_run: true
+      output: type=local,dest=.hledger-image
+    when:
+      - event: pull_request
+
+  smoke-test-pr:
+    image: alpine:3.24.2
+    commands:
+      - sh hledger/tests/smoke.sh .hledger-image/usr/local/bin/hledger
+    when:
+      - event: pull_request
+
   extract-semver-tags:
     image: alpine/git:v2.45.2
     commands:
