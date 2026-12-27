@@ -28,7 +28,7 @@ func TestLookupPublicIPv4(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.source, func(t *testing.T) {
-			transport := publicIPRoundTripper(func(req *http.Request) (*http.Response, error) {
+			transport := testRoundTripper(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodGet || req.URL.String() != tt.url {
 					t.Errorf("got %s %s, want GET %s", req.Method, req.URL, tt.url)
 				}
@@ -78,7 +78,7 @@ func TestLookupPublicIPv4RejectsInvalidResponse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			body := strings.NewReader(tt.body)
 			requests := 0
-			transport := publicIPRoundTripper(func(*http.Request) (*http.Response, error) {
+			transport := testRoundTripper(func(*http.Request) (*http.Response, error) {
 				requests++
 				return &http.Response{
 					StatusCode: tt.status,
@@ -104,7 +104,7 @@ func TestLookupPublicIPv4RejectsInvalidResponse(t *testing.T) {
 }
 
 func TestLookupPublicIPv4Deadline(t *testing.T) {
-	transport := publicIPRoundTripper(func(*http.Request) (*http.Response, error) {
+	transport := testRoundTripper(func(*http.Request) (*http.Response, error) {
 		return nil, context.DeadlineExceeded
 	})
 	if _, err := lookupPublicIPv4WithTransport(context.Background(), "porkbun", transport); !errors.Is(err, context.DeadlineExceeded) {
@@ -113,7 +113,7 @@ func TestLookupPublicIPv4Deadline(t *testing.T) {
 }
 
 func TestLookupPublicIPv4RejectsUnknownSource(t *testing.T) {
-	transport := publicIPRoundTripper(func(*http.Request) (*http.Response, error) {
+	transport := testRoundTripper(func(*http.Request) (*http.Response, error) {
 		t.Fatal("made an HTTP request for an unknown IP source")
 		return nil, nil
 	})
@@ -122,8 +122,8 @@ func TestLookupPublicIPv4RejectsUnknownSource(t *testing.T) {
 	}
 }
 
-type publicIPRoundTripper func(*http.Request) (*http.Response, error)
+type testRoundTripper func(*http.Request) (*http.Response, error)
 
-func (f publicIPRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+func (f testRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
