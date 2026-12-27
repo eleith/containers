@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -46,16 +47,15 @@ func newCloudDNSClient(project, zone, accessToken string) *cloudDNSClient {
 }
 
 func (client *cloudDNSClient) readARecordSet(ctx context.Context, recordOwner string) (aRecordSet, error) {
-	endpoint := client.zoneURL + "/rrsets/" + url.PathEscape(recordOwner) + "/A"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	path := "/rrsets/" + url.PathEscape(recordOwner) + "/A"
+	req, err := client.newRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return aRecordSet{}, errors.New("Cloud DNS read: could not build request")
+		return aRecordSet{}, fmt.Errorf("Cloud DNS read: %w", err)
 	}
-	req.Header.Set("Authorization", "Bearer "+client.accessToken)
 
 	resp, err := client.httpClient.Do(req)
 	if err != nil {
-		return aRecordSet{}, cloudDNSReadError(err, "request failed")
+		return aRecordSet{}, fmt.Errorf("Cloud DNS read: %w", safeCloudDNSError(err, "request failed"))
 	}
 	defer resp.Body.Close()
 
@@ -65,12 +65,9 @@ func (client *cloudDNSClient) readARecordSet(ctx context.Context, recordOwner st
 	if resp.StatusCode != http.StatusOK {
 		return aRecordSet{}, fmt.Errorf("Cloud DNS read: HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCloudDNSResponseBytes+1))
+	body, err := readCloudDNSResponse(resp.Body)
 	if err != nil {
-		return aRecordSet{}, cloudDNSReadError(err, "could not read response")
-	}
-	if len(body) > maxCloudDNSResponseBytes {
-		return aRecordSet{}, errors.New("Cloud DNS read: response is too large")
+		return aRecordSet{}, fmt.Errorf("Cloud DNS read: %w", err)
 	}
 
 	record, err := parseCloudDNSARecordSet(recordOwner, body)
@@ -80,14 +77,104 @@ func (client *cloudDNSClient) readARecordSet(ctx context.Context, recordOwner st
 	return record, nil
 }
 
-func cloudDNSReadError(err error, fallback string) error {
+func (client *cloudDNSClient) replaceARecordSet(ctx context.Context, old aRecordSet, address netip.Addr) error {
+	if len(old.rawJSON) == 0 || !address.Is4() {
+		return errors.New("Cloud DNS update requires the original record set and a valid replacement IPv4 address")
+	}
+	type addition struct {
+		Name      string   `json:"name"`
+		Type      string   `json:"type"`
+		TTL       int      `json:"ttl"`
+		Addresses []string `json:"rrdatas"`
+	}
+	change := struct {
+		Deletions []jsontext.Value `json:"deletions"`
+		Additions []addition       `json:"additions"`
+	}{
+		Deletions: []jsontext.Value{old.rawJSON},
+		Additions: []addition{{Name: old.name, Type: "A", TTL: old.ttl, Addresses: []string{address.String()}}},
+	}
+	body, err := json.Marshal(change)
+	if err != nil {
+		return errors.New("Cloud DNS update: could not encode the replacement")
+	}
+	req, err := client.newRequest(ctx, http.MethodPost, "/changes", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("Cloud DNS update: %w", err)
+	}
+
+	resp, err := client.httpClient.Do(req)
+	if err != nil {
+		return unknownCloudDNSUpdate(safeCloudDNSError(err, "request failed"))
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		return errors.New("Cloud DNS update: record set changed since it was read (HTTP 412); refusing to overwrite it")
+	}
+	if resp.StatusCode >= http.StatusInternalServerError {
+		return unknownCloudDNSUpdate(fmt.Errorf("HTTP %d", resp.StatusCode))
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("Cloud DNS update: HTTP %d", resp.StatusCode)
+	}
+
+	responseBody, err := readCloudDNSResponse(resp.Body)
+	if err != nil {
+		return unknownCloudDNSUpdate(err)
+	}
+	if !isAcceptedChangeResponse(responseBody) {
+		return unknownCloudDNSUpdate(errors.New("invalid change response"))
+	}
+	return nil
+}
+
+func isAcceptedChangeResponse(body []byte) bool {
+	var result struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return false
+	}
+	return result.ID != "" && (result.Status == "pending" || result.Status == "done")
+}
+
+func unknownCloudDNSUpdate(err error) error {
+	return fmt.Errorf("Cloud DNS update outcome unknown; check the current record: %w", err)
+}
+
+func (client *cloudDNSClient) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, client.zoneURL+path, body)
+	if err != nil {
+		return nil, errors.New("could not build request")
+	}
+	req.Header.Set("Authorization", "Bearer "+client.accessToken)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
+}
+
+func readCloudDNSResponse(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, maxCloudDNSResponseBytes+1))
+	if err != nil {
+		return nil, safeCloudDNSError(err, "could not read response")
+	}
+	if len(data) > maxCloudDNSResponseBytes {
+		return nil, errors.New("response is too large")
+	}
+	return data, nil
+}
+
+func safeCloudDNSError(err error, fallback string) error {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("Cloud DNS read: %w", context.DeadlineExceeded)
+		return context.DeadlineExceeded
 	case errors.Is(err, context.Canceled):
-		return fmt.Errorf("Cloud DNS read: %w", context.Canceled)
+		return context.Canceled
 	default:
-		return fmt.Errorf("Cloud DNS read: %s", fallback)
+		return errors.New(fallback)
 	}
 }
 
