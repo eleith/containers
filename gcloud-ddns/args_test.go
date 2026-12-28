@@ -67,6 +67,7 @@ func TestParseArgsRejectsInvalidInput(t *testing.T) {
 		{"unknown IP source", []string{"--zone", "example-zone", "--ip-source", "udp", "example.com", "home"}, "expected porkbun or ipify"},
 		{"missing relative name", []string{"--zone", "example-zone", "example.com"}, "expected <domain> <name>"},
 		{"flag after positionals", []string{"--zone", "example-zone", "example.com", "home", "--dry-run"}, "put flags before the domain"},
+		{"dry run cannot be turned off", []string{"--zone", "example-zone", "--dry-run", "--dry-run=false", "example.com", "home"}, "omit --dry-run to apply the update"},
 		{"trailing dot on domain", []string{"--zone", "example-zone", "example.com.", "home"}, "invalid domain"},
 		{"trailing dot on relative name", []string{"--zone", "example-zone", "example.com", "home.example.com."}, "invalid record name"},
 		{"empty label", []string{"--zone", "example-zone", "example..com", "home"}, "invalid domain"},

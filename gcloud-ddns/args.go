@@ -56,7 +56,7 @@ func newOptionFlags(opts *options) *flag.FlagSet {
 	flags.Func("project", "override the project ID from the service-account key", opts.setProject)
 	flags.Func("zone", "Cloud DNS managed zone name or ID (required)", opts.setZone)
 	flags.Func("ip-source", "public IPv4 source: porkbun (default) or ipify", opts.setIPSource)
-	flags.BoolVar(&opts.dryRun, "dry-run", false, "report changes without writing DNS")
+	flags.BoolFunc("dry-run", "report changes without writing DNS", opts.setDryRun)
 	return flags
 }
 
@@ -81,6 +81,14 @@ func (opts *options) setIPSource(source string) error {
 		return errors.New("expected porkbun or ipify")
 	}
 	opts.ipSource = source
+	return nil
+}
+
+func (opts *options) setDryRun(value string) error {
+	if value != "true" {
+		return errors.New("omit --dry-run to apply the update")
+	}
+	opts.dryRun = true
 	return nil
 }
 
