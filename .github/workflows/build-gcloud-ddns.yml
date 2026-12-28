@@ -1,0 +1,104 @@
+name: Build and Push gcloud-ddns
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "gcloud-ddns/**"
+      - ".github/workflows/build-gcloud-ddns.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "gcloud-ddns/**"
+      - ".github/workflows/build-gcloud-ddns.yml"
+    tags:
+      - "gcloud-ddns/v*.*.*"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: gcloud-ddns/go.sum
+
+      - name: Check and test Go code
+        working-directory: gcloud-ddns
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf 'Run gofmt on:\n%s\n' "$unformatted" >&2
+            exit 1
+          fi
+          go test ./...
+          go vet ./...
+          go mod verify
+
+  build:
+    if: github.event_name != 'pull_request' && (github.ref_type != 'tag' || startsWith(github.ref, 'refs/tags/gcloud-ddns/v'))
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select publishing tags
+        id: release
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main)
+              echo 'latest=true' >> "$GITHUB_OUTPUT"
+              ;;
+            refs/tags/gcloud-ddns/v*)
+              version="${GITHUB_REF#refs/tags/gcloud-ddns/v}"
+              if ! printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+                echo 'Expected release tag gcloud-ddns/vX.Y.Z' >&2
+                exit 1
+              fi
+              echo "version=$version" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/containers-gcloud-ddns
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ steps.release.outputs.latest == 'true' }}
+            type=semver,pattern={{version}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.version != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.version != '' }}
+            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.version != '' }}
+
+      - name: Login to GitHub Container Registry
+        if: steps.release.outputs.latest == 'true' || steps.release.outputs.version != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./gcloud-ddns
+          file: ./gcloud-ddns/Dockerfile
+          push: ${{ steps.release.outputs.latest == 'true' || steps.release.outputs.version != '' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
