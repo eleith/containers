@@ -27,5 +27,5 @@ Check the container README and Dockerfile for build options
 
 1. Add its directory, `Dockerfile`, scripts, and README with usage and arguments.
 2. Add [tests and PR checks](testing.md) in GitHub Actions and Woodpecker.
-3. Add [release workflows and cleanup registration](releases.md).
+3. Add [release workflows](releases.md).
 4. Add it to [What's inside?](../README.md).
